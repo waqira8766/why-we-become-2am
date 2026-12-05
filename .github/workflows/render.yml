@@ -1,4 +1,4 @@
-name: Episode review render
+name: Internal motion test
 on:
   workflow_dispatch:
 permissions:
@@ -40,7 +40,7 @@ jobs:
           "$RUNNER_TEMP/review-venv/bin/python" seal.py open inputs.sealed "$RUNNER_TEMP/input.zip"
           unzip -q "$RUNNER_TEMP/input.zip" -d "$RUNNER_TEMP/episode"
           rm -f "$RUNNER_TEMP/input.zip"
-      - name: Prepare effects and render the episode for review
+      - name: Render the internal motion sequence
         env:
           WWB_RENDER_APPROVED: 'true'
           WWB_BAKE_FULL: '1'
@@ -57,11 +57,8 @@ jobs:
             edit/effects/node_modules/.bin/playwright install --with-deps chromium
             export CHROMIUM_PATH="$(cd edit/effects && node --input-type=module -e 'import {chromium} from "playwright";console.log(chromium.executablePath())')"
             node edit/effects/bake.mjs
-            "$py" edit/proof.py --stills --approved-runner-wav provided/voiceover.wav
-            "$py" edit/record_runner.py
-            "$py" edit/review_render.py render provided/voiceover.wav
-            cp handoff/2am-subtitles-DRAFT.srt edit/full-review/
-            cp edit/thumbnail.png edit/full-review/
+            node rebuild/contract_tracks.mjs
+            "$py" rebuild/contract_render.py --render
           ) > "$RUNNER_TEMP/episode/review.log" 2>&1
       - name: Seal all review deliverables before artifact upload
         if: always() && steps.open_bundle.outcome == 'success'
@@ -71,7 +68,7 @@ jobs:
           umask 077
           cd "$RUNNER_TEMP/episode"
           shopt -s nullglob
-          files=(review.log edit/full-review/* edit/proof/*.json edit/proof/*PROOF.mkv edit/proof/*states.jpg edit/effect-bake/effects.json)
+          files=(review.log rebuild/out/*.mp4 rebuild/out/*.mkv rebuild/out/encoded-motion-contact.jpg rebuild/out/motion-test-QA.json)
           [[ -f review.log ]]
           tar -cf "$RUNNER_TEMP/review.tar" "${files[@]}"
           "$RUNNER_TEMP/review-venv/bin/python" "$GITHUB_WORKSPACE/seal.py" seal "$RUNNER_TEMP/review.tar" "$RUNNER_TEMP/result.sealed"
@@ -80,7 +77,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: encrypted-episode-review
+          name: encrypted-motion-test
           path: ${{ runner.temp }}/result.sealed
           if-no-files-found: ignore
           compression-level: 0
