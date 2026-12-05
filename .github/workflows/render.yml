@@ -22,10 +22,15 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/review-venv"
           "$RUNNER_TEMP/review-venv/bin/pip" install 'cryptography==50.0.2'
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
           command -v ffmpeg
           command -v ffprobe
           command -v node
       - name: Open the authorized bundle
+        id: open_bundle
         env:
           WWB_BUNDLE_KEY: ${{ secrets.WWB_BUNDLE_KEY }}
         run: |
@@ -59,7 +64,7 @@ jobs:
             cp edit/thumbnail.png edit/full-review/
           ) > "$RUNNER_TEMP/episode/review.log" 2>&1
       - name: Seal all review deliverables before artifact upload
-        if: always() && hashFiles('seal.py') != ''
+        if: always() && steps.open_bundle.outcome == 'success'
         env:
           WWB_BUNDLE_KEY: ${{ secrets.WWB_BUNDLE_KEY }}
         run: |
@@ -70,6 +75,7 @@ jobs:
           [[ -f review.log ]]
           tar -cf "$RUNNER_TEMP/review.tar" "${files[@]}"
           "$RUNNER_TEMP/review-venv/bin/python" "$GITHUB_WORKSPACE/seal.py" seal "$RUNNER_TEMP/review.tar" "$RUNNER_TEMP/result.sealed"
+          test "$(stat -c %s "$RUNNER_TEMP/result.sealed")" -lt 536870912
           rm -rf "$RUNNER_TEMP/episode" "$RUNNER_TEMP/review.tar"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
